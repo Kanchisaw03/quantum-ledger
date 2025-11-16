@@ -1,0 +1,19 @@
+{
+  "simulation_name": "MarketShock",
+  "num_paths": 10000,
+  "time_horizon": 252,
+  "initial_values": {
+    "Stock": 100.0,
+    "Bond": 95.0
+  },
+  "drift_rates": {
+    "Stock": 0.07,
+    "Bond": 0.03
+  },
+  "volatilities": {
+    "Stock": 0.15,
+    "Bond": 0.05
+  },
+  "correlation": 0.2,
+  "random_seed": 42
+}
