@@ -1,16 +1,24 @@
-# Quantum Ledger v2 – Desktop Application
+# Quantum Ledger v2.1 – AI-Driven Decision Intelligence
 
-A local-first Python desktop application for simulating multiverse financial futures using Monte Carlo methods. Quantum Ledger v2 combines a PySide6 (Qt6) GUI with a FastAPI backend, storing results locally in SQLite and HDF5.
+A local-first Python desktop application for strategic financial analysis and decision intelligence. Quantum Ledger v2 combines Monte Carlo simulations with an AI-driven decision agent to help executives understand the downstream impact of decisions and receive structured recommendations.
+
+## What's New in v2
+
+- **Decision Agent Loop** - AI-driven analysis with iterative scenario refinement
+- **Executive-Grade Outputs** - Primary recommendation + 2 alternatives with confidence scores
+- **Scenario Memory** - Historical comparison layer for referencing past outcomes
+- **Enhanced Metrics** - Max drawdown, stability score, Sharpe ratio
+- **Local HF Fallback** - Works without HF_TOKEN using local transformers
 
 ## Features
 
-- **Local-First Architecture**: All components run on your machine. No cloud, no external dependencies.
-- **Monte Carlo Simulations**: NumPy/SciPy-powered simulation engine for multivariate financial scenarios.
-- **Interactive Dashboard**: PySide6-based UI with real-time visualization using pyqtgraph and VisPy.
+- **Local-First Architecture**: All components run on your machine. No cloud required.
+- **Monte Carlo Simulations**: NumPy/SciPy-powered simulation engine for financial scenarios.
+- **Decision Agent**: AI-driven agent that generates strategic recommendations.
+- **Interactive Dashboard**: PySide6-based UI with real-time visualization.
 - **Persistent Storage**: SQLite for metadata, HDF5 for large time-series arrays.
-- **AI Summaries**: Hugging Face integration (online API or offline local models) for executive summaries.
-- **PDF Export**: Generate professional reports with charts, statistics, and LLM summaries.
-- **Cross-Platform**: Runs on Windows, macOS, and Linux.
+- **AI Summaries**: Hugging Face integration (API or local pipeline).
+- **PDF Export**: Generate professional reports with recommendations and metrics.
 
 ## Quick Start
 
@@ -18,256 +26,179 @@ A local-first Python desktop application for simulating multiverse financial fut
 
 - Python 3.10 or higher
 - pip (Python package manager)
-- Virtual environment (recommended)
 
 ### Installation
 
-1. **Clone or download the repository**:
-   ```bash
-   git clone https://github.com/yourusername/QuantumLedger.git
-   cd QuantumLedger
-   ```
+```bash
+# Clone the repository
+git clone https://github.com/yourusername/QuantumLedger.git
+cd QuantumLedger
 
-2. **Create and activate a virtual environment**:
-   ```bash
-   # Windows
-   python -m venv env
-   env\Scripts\activate
+# Create virtual environment
+python -m venv env
+env\Scripts\activate  # Windows
+# source env/bin/activate  # macOS/Linux
 
-   # macOS/Linux
-   python -m venv env
-   source env/bin/activate
-   ```
-
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
+# Install dependencies
+pip install -r requirements.txt
+```
 
 ### Running the Application
 
-#### Step 1: Set Hugging Face Token (Required)
-
-The application requires a Hugging Face API token for AI-powered summaries.
-
-**Get your token**: https://huggingface.co/settings/tokens
-
-**Set the environment variable**:
+#### Option 1: With HF Token (Recommended)
 
 ```bash
-# Windows (Command Prompt)
-set HF_TOKEN=hf_your_token_here
+# Set HF token for faster API-based summaries
+$env:HF_TOKEN="hf_your_token_here"  # PowerShell
+# export HF_TOKEN="hf_your_token_here"  # Linux/macOS
 
-# Windows (PowerShell)
-$env:HF_TOKEN="hf_your_token_here"
-
-# macOS/Linux
-export HF_TOKEN="hf_your_token_here"
-```
-
-#### Terminal 1: Start the FastAPI Backend
-```bash
-# Windows (Command Prompt)
-set HF_TOKEN=hf_your_token_here
+# Start backend
 uvicorn backend.main:app --reload --port 8000
 
-# Windows (PowerShell)
-$env:HF_TOKEN="hf_your_token_here"
-uvicorn backend.main:app --reload --port 8000
-
-# macOS/Linux
-export HF_TOKEN="hf_your_token_here"
-uvicorn backend.main:app --reload --port 8000
-```
-
-The backend will start at `http://localhost:8000`. API documentation is available at `http://localhost:8000/docs`.
-
-#### Terminal 2: Launch the UI
-```bash
+# In another terminal, start UI
 python ui/main.py
 ```
 
-This opens the Quantum Ledger desktop window. The UI automatically connects to the backend.
+#### Option 2: Without HF Token (Local Fallback)
 
-### Configuration
-
-1. **Simulation Parameters**: Edit `examples/sample_config.json` to customize simulation settings.
-2. **Hugging Face Integration** (required):
-   - Set `HF_TOKEN` environment variable before running the backend
-   - The token is used for AI-powered summaries via Hugging Face Inference API
-   - See `ENV_SETUP.md` for detailed setup instructions
-
-### Testing
-
-Run unit tests with pytest:
 ```bash
-pytest tests/ -v
+# Start backend (will use local transformers pipeline)
+uvicorn backend.main:app --reload --port 8000
+
+# In another terminal, start UI
+python ui/main.py
 ```
 
-### Building a Standalone Executable
+---
 
-#### Using PyInstaller (Windows/macOS)
+## API Reference
+
+### Decision Agent Endpoint
+
+**POST /agent/analyze**
+
+Run the AI decision agent to analyze scenarios and generate recommendations.
+
 ```bash
-pip install pyinstaller
-pyinstaller --onefile --windowed --name "QuantumLedger" ui/main.py
+curl -X POST http://localhost:8000/agent/analyze \
+  -H "Content-Type: application/json" \
+  -d '{
+    "goal": "capital_preservation",
+    "constraints": {
+      "risk_tolerance": 0.10,
+      "time_horizon": 252,
+      "max_volatility": 0.15,
+      "max_drawdown": 0.10
+    },
+    "portfolio": {
+      "initial_values": {"Stock": 100, "Bond": 95},
+      "drift_rates": {"Stock": 0.07, "Bond": 0.03},
+      "volatilities": {"Stock": 0.15, "Bond": 0.05}
+    },
+    "num_paths": 10000
+  }'
 ```
 
-The executable will be in the `dist/` folder.
-
-#### Using Briefcase (Cross-Platform)
-```bash
-pip install briefcase
-briefcase build
-briefcase run
+**Response:**
+```json
+{
+  "success": true,
+  "run_id": "agent_Analysis_20241213_220000",
+  "primary_recommendation": {
+    "description": "A conservative approach...",
+    "confidence": 85,
+    "key_risk": "Market volatility may exceed targets"
+  },
+  "alternatives": [...],
+  "explanation": "Based on comprehensive analysis..."
+}
 ```
 
-### Project Structure
+### Strategic Goals
+
+| Goal | Description |
+|------|-------------|
+| `capital_preservation` | Minimize risk, protect capital |
+| `growth` | Moderate growth with balanced risk |
+| `stability` | Minimize volatility |
+| `balanced` | Balance between growth and stability |
+| `aggressive_growth` | Maximum growth, higher risk tolerance |
+
+---
+
+## Project Structure
 
 ```
 QuantumLedger/
 ├── backend/
 │   ├── main.py              # FastAPI app and endpoints
-│   ├── simulator.py         # Core simulation engine
+│   ├── simulator.py         # Monte Carlo simulation engine
 │   ├── storage.py           # SQLite/HDF5 handlers
-│   └── model_summary.py     # Hugging Face integration
+│   ├── model_summary.py     # HF integration (API + local fallback)
+│   ├── decision_agent.py    # V2: AI decision agent loop
+│   ├── executive_output.py  # V2: Executive output formatter
+│   ├── scenario_memory.py   # V2: Historical comparison
+│   └── ui_contracts.py      # V2: UI integration helpers
 ├── ui/
 │   └── main.py              # PySide6 desktop GUI
 ├── tests/
-│   └── test_simulator.py    # Unit tests
-├── examples/
-│   └── sample_config.json   # Example simulation config
+│   ├── test_simulator.py    # Simulation tests
+│   └── test_decision_agent.py  # V2: Agent tests
 ├── scripts/
 │   └── export_pdf.py        # PDF export utility
-├── .github/
-│   └── workflows/
-│       └── ci.yml           # GitHub Actions CI
-├── requirements.txt         # Python dependencies
-├── README.md                # This file
-├── LICENSE                  # MIT License
-└── .gitignore               # Git ignore rules
+├── requirements.txt
+├── README.md
+└── MIGRATION.md             # V1 → V2 migration guide
 ```
 
-## Usage Guide
+---
 
-### 1. Configure a Simulation
-
-Edit `examples/sample_config.json` or create a new config file:
-
-```json
-{
-  "simulation_name": "MarketShock",
-  "num_paths": 10000,
-  "time_horizon": 252,
-  "initial_values": {"Stock": 100.0, "Bond": 95.0},
-  "drift_rates": {"Stock": 0.07, "Bond": 0.03},
-  "volatilities": {"Stock": 0.15, "Bond": 0.05},
-  "correlation": 0.2,
-  "random_seed": 42
-}
-```
-
-### 2. Run a Simulation
-
-1. Open the Quantum Ledger UI.
-2. Load the config file or enter parameters manually.
-3. Click "Run Simulation".
-4. View results in real-time charts.
-
-### 3. Generate Summary
-
-After a simulation completes, click "Generate Summary" to create an AI-powered executive summary using Hugging Face.
-
-### 4. Export Results
-
-Click "Export to PDF" to generate a professional report including:
-- Simulation configuration
-- Charts and visualizations
-- Statistical metrics
-- Executive summary
-
-## Hugging Face Integration
-
-### API-Based Summaries (Recommended)
-
-The app uses **Hugging Face free-tier Inference API** for AI-powered summaries:
-
-- ✓ No local model download required
-- ✓ Fast cloud-based inference
-- ✓ Free-tier with generous usage limits
-- ✓ Uses `facebook/bart-large-cnn` model
-
-**Setup:**
-```bash
-# Option 1: Set environment variable
-export HF_TOKEN="your_hf_token_here"
-
-# Option 2: Use default token (included in code)
-# The app has a default token configured
-```
-
-**Note**: The app includes a default HF token for immediate use. You can override it with your own token via the `HF_TOKEN` environment variable.
-
-## Development
-
-### Running Tests
+## Testing
 
 ```bash
+# Run all tests
+pytest tests/ -v
+
+# Run with coverage
 pytest tests/ -v --cov=backend
 ```
 
-### Code Style
+---
 
-Follow PEP 8. Use `black` for formatting:
-```bash
-pip install black
-black backend/ ui/ tests/
-```
+## Configuration
 
-### Adding New Features
+### Constraints Reference
 
-1. Create a feature branch: `git checkout -b feature/my-feature`
-2. Implement and test your changes.
-3. Submit a pull request.
+| Constraint | Range | Default | Description |
+|------------|-------|---------|-------------|
+| `risk_tolerance` | 0-1 | 0.15 | Maximum acceptable VaR |
+| `time_horizon` | 1+ | 252 | Analysis period in days |
+| `max_volatility` | 0-1 | 0.20 | Maximum portfolio volatility |
+| `max_drawdown` | 0-1 | 0.15 | Maximum drawdown limit |
+| `max_capital_exposure` | 0-1 | 1.0 | Capital at risk limit |
+
+---
 
 ## Troubleshooting
 
 ### Backend won't start
-- Ensure port 8000 is not in use: `lsof -i :8000` (macOS/Linux) or `netstat -ano | findstr :8000` (Windows)
-- Try a different port: `uvicorn backend.main:app --port 8001`
+- Check port 8000 is not in use
+- Verify all dependencies are installed
 
-### UI can't connect to backend
-- Verify the backend is running at `http://localhost:8000`
-- Check firewall settings (localhost should be allowed)
+### Summary generation slow
+- Set `HF_TOKEN` environment variable for faster API-based summaries
+- First run without token downloads the model (~500MB)
 
-### Hugging Face summaries are slow
-- Use a smaller model: edit `backend/model_summary.py` and change the model name
-- Or set `HF_TOKEN` to use the faster API
-
-### Out of memory during simulations
-- Reduce `num_paths` in the config
-- Use a smaller time horizon
-- Ensure no other memory-intensive apps are running
-
-## License
-
-MIT License. See `LICENSE` file for details.
-
-## Contributing
-
-Contributions are welcome! Please see `CONTRIBUTING.md` for guidelines.
-
-## References
-
-- [PySide6 Documentation](https://doc.qt.io/qtforpython/)
-- [FastAPI Documentation](https://fastapi.tiangolo.com/)
-- [NumPy Documentation](https://numpy.org/doc/)
-- [Hugging Face Hub](https://huggingface.co/)
-- [PyInstaller Documentation](https://pyinstaller.org/)
-
-## Support
-
-For issues, questions, or suggestions, please open a GitHub issue or contact the maintainers.
+### Agent returns low confidence
+- Loosen constraints or adjust portfolio parameters
+- Try different strategic goals
 
 ---
 
-**Quantum Ledger v2** – Simulating financial futures, locally.
+## License
+
+MIT License. See `LICENSE` file.
+
+---
+
+**Quantum Ledger v2** – AI-Driven Decision Intelligence for Strategic Financial Analysis.

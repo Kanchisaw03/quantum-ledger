@@ -109,7 +109,7 @@ class SimulationEngine:
         
         # Calculate statistics
         final_values = paths[:, -1, :]  # Final values across all paths
-        statistics = self._calculate_statistics(final_values, asset_names)
+        statistics = self._calculate_statistics(final_values, asset_names, paths)
         
         # Create timestamps
         timestamps = np.linspace(0, 1, time_horizon + 1).tolist()
@@ -154,13 +154,19 @@ class SimulationEngine:
         
         return corr_matrix
     
-    def _calculate_statistics(self, final_values: np.ndarray, asset_names: List[str]) -> Dict[str, Any]:
+    def _calculate_statistics(
+        self, 
+        final_values: np.ndarray, 
+        asset_names: List[str],
+        paths: Optional[np.ndarray] = None
+    ) -> Dict[str, Any]:
         """
         Calculate summary statistics from final values.
         
         Args:
             final_values: Array of final asset values (num_paths, num_assets)
             asset_names: List of asset names
+            paths: Full paths array for drawdown calculation (optional)
             
         Returns:
             Dictionary of statistics
@@ -172,9 +178,23 @@ class SimulationEngine:
         initial_sum = sum(final_values[0])  # Approximate initial
         returns = (portfolio_values - initial_sum) / initial_sum * 100
         
+        # Calculate max drawdown if paths provided
+        max_drawdown = 0.0
+        if paths is not None:
+            max_drawdown = self.calculate_max_drawdown(paths)
+        
+        # Calculate volatility and stability score
+        std_return = float(np.std(returns))
+        stability_score = self.calculate_stability_score(std_return, max_drawdown)
+        
+        # Calculate Sharpe ratio (assuming 2% risk-free rate)
+        risk_free_rate = 2.0
+        mean_return = float(np.mean(returns))
+        sharpe_ratio = (mean_return - risk_free_rate) / std_return if std_return > 0 else 0.0
+        
         stats = {
-            "mean_return": float(np.mean(returns)),
-            "std_return": float(np.std(returns)),
+            "mean_return": mean_return,
+            "std_return": std_return,
             "min_return": float(np.min(returns)),
             "max_return": float(np.max(returns)),
             "percentile_5": float(np.percentile(returns, 5)),
@@ -184,6 +204,9 @@ class SimulationEngine:
             "percentile_95": float(np.percentile(returns, 95)),
             "var_95": float(np.percentile(returns, 5)),  # Value at Risk
             "cvar_95": float(np.mean(returns[returns <= np.percentile(returns, 5)])),  # Conditional VaR
+            "max_drawdown": max_drawdown,
+            "stability_score": stability_score,
+            "sharpe_ratio": sharpe_ratio
         }
         
         # Per-asset statistics
@@ -195,6 +218,54 @@ class SimulationEngine:
             stats[f"{asset}_percentile_95"] = float(np.percentile(asset_returns, 95))
         
         return stats
+    
+    def calculate_max_drawdown(self, paths: np.ndarray) -> float:
+        """
+        Calculate maximum drawdown across all paths.
+        
+        Args:
+            paths: Array of shape (num_paths, time_steps, num_assets)
+            
+        Returns:
+            Average maximum drawdown as a fraction (0-1)
+        """
+        if paths is None or paths.size == 0:
+            return 0.0
+        
+        # Sum across assets to get portfolio value per path
+        portfolio_values = paths.sum(axis=2)  # Shape: (num_paths, time_steps)
+        
+        # Calculate running maximum
+        running_max = np.maximum.accumulate(portfolio_values, axis=1)
+        
+        # Calculate drawdown at each point
+        drawdowns = (running_max - portfolio_values) / running_max
+        
+        # Get max drawdown for each path, then average
+        max_drawdowns = np.max(drawdowns, axis=1)
+        avg_max_drawdown = float(np.mean(max_drawdowns))
+        
+        return avg_max_drawdown
+    
+    def calculate_stability_score(self, volatility: float, max_drawdown: float) -> float:
+        """
+        Calculate a stability score (0-100) based on volatility and drawdown.
+        Higher score = more stable portfolio.
+        
+        Args:
+            volatility: Standard deviation of returns (percentage)
+            max_drawdown: Maximum drawdown as fraction (0-1)
+            
+        Returns:
+            Stability score from 0-100
+        """
+        # Lower volatility and drawdown = higher stability
+        vol_score = max(0, 100 - volatility * 2)  # Volatility penalty
+        dd_score = max(0, 100 - max_drawdown * 200)  # Drawdown penalty
+        
+        # Weighted average
+        stability = 0.6 * vol_score + 0.4 * dd_score
+        return min(100, max(0, stability))
     
     def validate_config(self, config: Dict[str, Any]) -> Tuple[bool, List[str]]:
         """

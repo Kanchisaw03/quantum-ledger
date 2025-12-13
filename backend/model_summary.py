@@ -1,7 +1,7 @@
 """
 Quantum Ledger v2 - Model Summary Generator
-Generates executive summaries using Hugging Face Inference API.
-Uses free-tier HF API for cloud-based summarization (no local LLM required).
+Generates executive summaries using Hugging Face Inference API or local pipeline.
+Uses free-tier HF API for cloud-based summarization with local fallback.
 """
 
 import os
@@ -13,33 +13,46 @@ logger = logging.getLogger(__name__)
 
 class SummaryGenerator:
     """
-    Generates AI-powered summaries of simulation results using Hugging Face API.
+    Generates AI-powered summaries of simulation results.
     
-    Uses Hugging Face Inference API for summarization:
-    - No local model download required
-    - Free-tier API with generous limits
-    - Cloud-based inference (fast and reliable)
+    Mode selection:
+    - If HF_TOKEN environment variable is set: Use HF Inference API (recommended)
+    - Otherwise: Fall back to local transformers pipeline
     """
     
     def __init__(self):
         """Initialize the summary generator with HF API token from environment."""
-        # Get token from environment variable (required)
+        # Get token from environment variable (optional for v2)
         self.hf_token = os.environ.get("HF_TOKEN")
-        
-        if not self.hf_token:
-            logger.error("HF_TOKEN environment variable not set!")
-            logger.error("Please set HF_TOKEN before running the application:")
-            logger.error("  Windows: set HF_TOKEN=your_token_here")
-            logger.error("  Linux/Mac: export HF_TOKEN=your_token_here")
-            raise ValueError(
-                "HF_TOKEN environment variable is required. "
-                "Please set it before running the application."
-            )
-        
         self.model_name = "facebook/bart-large-cnn"  # Best summarization model
-        self.api_available = True
-        logger.info(f"Summary generator initialized with HF API (model: {self.model_name})")
-        logger.info(f"Using HF token from environment variable (token: {self.hf_token[:20]}...)")
+        self.use_api = bool(self.hf_token)
+        self.local_pipeline = None
+        
+        if self.hf_token:
+            logger.info(f"Summary generator initialized with HF API (model: {self.model_name})")
+            logger.info(f"Using HF token from environment variable")
+        else:
+            logger.warning("HF_TOKEN not set. Will use local transformers pipeline as fallback.")
+            logger.warning("For better performance, set HF_TOKEN environment variable.")
+            self._initialize_local_pipeline()
+    
+    def _initialize_local_pipeline(self):
+        """Initialize local transformers pipeline for summarization."""
+        try:
+            from transformers import pipeline
+            logger.info("Initializing local summarization pipeline...")
+            self.local_pipeline = pipeline(
+                "summarization", 
+                model=self.model_name,
+                device=-1  # CPU
+            )
+            logger.info("Local pipeline initialized successfully")
+        except ImportError:
+            logger.error("transformers not installed. Install with: pip install transformers")
+            self.local_pipeline = None
+        except Exception as e:
+            logger.error(f"Error initializing local pipeline: {str(e)}")
+            self.local_pipeline = None
     
     def generate_summary(
         self,
@@ -47,32 +60,40 @@ class SummaryGenerator:
         max_length: int = 150
     ) -> str:
         """
-        Generate a summary of simulation results using Hugging Face API.
-        Falls back to extractive summary if API fails.
+        Generate a summary of simulation results.
+        Uses HF API if available, otherwise local pipeline or fallback.
         
         Args:
             result: Simulation result dictionary from storage
             max_length: Maximum length of summary (tokens)
             
         Returns:
-            Summary text
+            Executive-grade summary text
         """
         # Build report text from results
         report_text = self._build_report_text(result)
         
-        # Try HF API first
-        summary = self._summarize_with_api(report_text, max_length)
+        # Try HF API first if token is available
+        if self.use_api:
+            summary = self._summarize_with_api(report_text, max_length)
+            if summary and not summary.startswith("Error"):
+                return summary
+            logger.warning("HF API failed, trying local pipeline")
         
-        # If API fails or returns error, use fallback
-        if not summary or summary.startswith("Error"):
-            logger.warning("HF API failed, using fallback summary")
-            summary = self._generate_fallback_summary(result)
+        # Try local pipeline
+        if self.local_pipeline:
+            summary = self._summarize_with_local(report_text, max_length)
+            if summary:
+                return summary
         
-        return summary
+        # Ultimate fallback
+        logger.warning("Using fallback summary generation")
+        return self._generate_fallback_summary(result)
     
     def _build_report_text(self, result: Dict[str, Any]) -> str:
         """
         Build a text report from simulation results.
+        Uses professional terminology (no sci-fi language).
         
         Args:
             result: Simulation result dictionary
@@ -81,19 +102,19 @@ class SummaryGenerator:
             Text report suitable for summarization
         """
         config = result.get('config', {})
-        sim_name = result.get('simulation_name', 'Simulation')
+        sim_name = result.get('simulation_name', 'Analysis')
         
         report = f"""
-{sim_name} - Financial Simulation Results
+{sim_name} - Strategic Financial Analysis Results
 
 Configuration:
-- Number of Paths: {config.get('num_paths', 'N/A')}
-- Time Horizon: {config.get('time_horizon', 'N/A')} days
-- Correlation: {config.get('correlation', 'N/A')}
+- Number of Scenarios: {config.get('num_paths', 'N/A')}
+- Analysis Period: {config.get('time_horizon', 'N/A')} days
+- Asset Correlation: {config.get('correlation', 'N/A')}
 
 Statistical Results:
-- Mean Return: {result.get('mean_return', 0):.2f}%
-- Standard Deviation: {result.get('std_return', 0):.2f}%
+- Expected Return: {result.get('mean_return', 0):.2f}%
+- Volatility: {result.get('std_return', 0):.2f}%
 - Minimum Return: {result.get('min_return', 0):.2f}%
 - Maximum Return: {result.get('max_return', 0):.2f}%
 - 5th Percentile: {result.get('percentile_5', 0):.2f}%
@@ -102,11 +123,11 @@ Statistical Results:
 - Conditional Value at Risk: {result.get('cvar_95', 0):.2f}%
 
 Analysis:
-This Monte Carlo simulation generated {config.get('num_paths', 10000)} random paths over {config.get('time_horizon', 252)} trading days.
-The results show the distribution of potential portfolio outcomes under various market scenarios.
-The mean return of {result.get('mean_return', 0):.2f}% represents the average expected outcome.
-The standard deviation of {result.get('std_return', 0):.2f}% indicates the volatility of returns.
-The 5th to 95th percentile range shows the middle 90% of outcomes.
+This scenario analysis evaluated {config.get('num_paths', 10000)} potential outcome paths over {config.get('time_horizon', 252)} trading days.
+The results show the distribution of potential portfolio outcomes under various market conditions.
+The expected return of {result.get('mean_return', 0):.2f}% represents the average anticipated outcome.
+The volatility of {result.get('std_return', 0):.2f}% indicates the level of uncertainty in returns.
+The 5th to 95th percentile range shows the middle 90% of projected outcomes.
 Value at Risk indicates the maximum expected loss at the 95% confidence level.
 """
         return report.strip()
@@ -192,37 +213,98 @@ Value at Risk indicates the maximum expected loss at the 95% confidence level.
             logger.error(traceback.format_exc())
             return f"Error generating summary: {str(e)}"
     
+    def _summarize_with_local(self, text: str, max_length: int) -> str:
+        """
+        Summarize using local transformers pipeline.
+        
+        Args:
+            text: Text to summarize
+            max_length: Maximum summary length
+            
+        Returns:
+            Summary text or empty string on failure
+        """
+        try:
+            if not self.local_pipeline:
+                return ""
+            
+            # Truncate text if too long
+            max_input_length = 1024
+            if len(text) > max_input_length:
+                text = text[:max_input_length]
+            
+            logger.info("Generating summary with local pipeline...")
+            result = self.local_pipeline(
+                text, 
+                max_length=max_length, 
+                min_length=30,
+                do_sample=False
+            )
+            
+            if result and len(result) > 0:
+                summary = result[0].get('summary_text', '')
+                if summary:
+                    logger.info(f"Local summary generated: {summary[:100]}...")
+                    return summary
+            
+            return ""
+            
+        except Exception as e:
+            logger.error(f"Error with local pipeline: {str(e)}")
+            return ""
+    
     def _generate_fallback_summary(self, result: Dict[str, Any]) -> str:
         """
-        Generate a fallback summary without API (extractive summary).
+        Generate a fallback summary without API (rule-based summary).
+        Uses professional terminology for executive audiences.
         
         Args:
             result: Simulation result dictionary
             
         Returns:
-            Summary text
+            Executive-grade summary text
         """
         try:
             config = result.get('config', {})
-            sim_name = result.get('simulation_name', 'Simulation')
+            sim_name = result.get('simulation_name', 'Analysis')
             mean_return = result.get('mean_return', 0)
             std_return = result.get('std_return', 0)
             percentile_5 = result.get('percentile_5', 0)
             percentile_95 = result.get('percentile_95', 0)
             var_95 = result.get('var_95', 0)
             
-            summary = f"""
-Executive Summary: {sim_name}
+            # Determine risk profile
+            if std_return < 10:
+                risk_profile = "conservative"
+            elif std_return < 20:
+                risk_profile = "moderate"
+            else:
+                risk_profile = "aggressive"
+            
+            # Determine return outlook
+            if mean_return > 10:
+                outlook = "strong growth potential"
+            elif mean_return > 5:
+                outlook = "moderate growth outlook"
+            elif mean_return > 0:
+                outlook = "capital preservation focus"
+            else:
+                outlook = "defensive positioning"
+            
+            summary = f"""Executive Summary: {sim_name}
 
-This Monte Carlo simulation analyzed {config.get('num_paths', 10000)} potential market scenarios over {config.get('time_horizon', 252)} trading days.
+This strategic analysis evaluated {config.get('num_paths', 10000)} potential outcome paths over {config.get('time_horizon', 252)} trading days, providing a comprehensive view of portfolio performance across various market conditions.
 
 Key Findings:
-- Expected Return: {mean_return:.2f}% with volatility of {std_return:.2f}%
-- 90% of outcomes fall between {percentile_5:.2f}% and {percentile_95:.2f}%
-- Maximum potential loss (95% VaR): {var_95:.2f}%
+• Expected Return: {mean_return:.1f}% annual with {std_return:.1f}% volatility
+• Confidence Range: 90% of outcomes fall between {percentile_5:.1f}% and {percentile_95:.1f}%
+• Downside Risk (95% VaR): {abs(var_95):.1f}% maximum expected loss
 
-The simulation reveals the range of possible portfolio outcomes under various market conditions. The mean return of {mean_return:.2f}% represents the expected average outcome, while the standard deviation of {std_return:.2f}% indicates the level of risk. The percentile analysis shows that 90% of simulated paths resulted in returns between {percentile_5:.2f}% and {percentile_95:.2f}%, providing insight into the distribution of potential outcomes.
-"""
+Risk Assessment:
+The analysis indicates a {risk_profile} risk profile with {outlook}. The expected return of {mean_return:.1f}% reflects anticipated performance under normal market conditions, while the volatility of {std_return:.1f}% indicates the degree of uncertainty.
+
+The percentile analysis provides insight into the range of potential outcomes, enabling informed decision-making with clear understanding of both upside potential and downside risks."""
+            
             logger.info("Fallback summary generated successfully")
             return summary.strip()
         except Exception as e:
@@ -236,9 +318,21 @@ The simulation reveals the range of possible portfolio outcomes under various ma
         Returns:
             Dictionary with model information
         """
+        if self.use_api:
+            mode = "huggingface_api"
+            description = "Using Hugging Face Inference API for cloud-based summarization"
+        elif self.local_pipeline:
+            mode = "local_pipeline"
+            description = "Using local transformers pipeline for summarization"
+        else:
+            mode = "fallback"
+            description = "Using rule-based fallback summary generation"
+        
         return {
-            "mode": "huggingface_api",
+            "mode": mode,
             "model_name": self.model_name,
-            "api_available": self.api_available,
-            "description": "Using Hugging Face free-tier Inference API (no local LLM required)"
+            "api_available": self.use_api,
+            "local_available": self.local_pipeline is not None,
+            "description": description
         }
+

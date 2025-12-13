@@ -1,6 +1,6 @@
 """
 Quantum Ledger v2 - PDF Export Utility
-Generates professional PDF reports from simulation results.
+Generates professional PDF reports from simulation and decision analysis results.
 """
 
 import sys
@@ -65,24 +65,55 @@ def fetch_summary(run_id: str) -> Optional[str]:
     return None
 
 
-def create_pdf_report(run_id: str, output_path: str):
+def fetch_agent_analysis(run_id: str) -> Optional[Dict[str, Any]]:
     """
-    Create a PDF report for a simulation.
+    Fetch agent analysis for decision runs.
+    
+    Args:
+        run_id: Agent analysis run identifier
+        
+    Returns:
+        Analysis data or None if not found
+    """
+    try:
+        response = requests.get(f"{API_BASE_URL}/scenarios/history")
+        if response.status_code == 200:
+            data = response.json()
+            for scenario in data.get("scenarios", []):
+                if scenario.get("run_id") == run_id:
+                    return scenario
+    except Exception as e:
+        print(f"Error fetching agent analysis: {str(e)}")
+    
+    return None
+
+
+def create_pdf_report(
+    run_id: str, 
+    output_path: str,
+    recommendation: Optional[Dict[str, Any]] = None
+):
+    """
+    Create a professional PDF report for a simulation or decision analysis.
     
     Args:
         run_id: Unique simulation run identifier
         output_path: Path where PDF will be saved
+        recommendation: Optional recommendation data for decision reports
     """
     # Fetch data
     print(f"Fetching simulation data for {run_id}...")
     sim_data = fetch_simulation_data(run_id)
     
-    if not sim_data:
+    # Check if this is an agent analysis run
+    is_agent_run = run_id.startswith("agent_")
+    
+    if not sim_data and not is_agent_run:
         print(f"Error: Simulation {run_id} not found")
         sys.exit(1)
     
     print("Fetching summary...")
-    summary = fetch_summary(run_id)
+    summary = fetch_summary(run_id) if sim_data else None
     
     # Create PDF
     print(f"Creating PDF report: {output_path}")
@@ -109,8 +140,9 @@ def create_pdf_report(run_id: str, output_path: str):
         spaceBefore=12
     )
     
-    # Title
-    story.append(Paragraph("Quantum Ledger v2 Simulation Report", title_style))
+    # V2: Updated title to professional terminology
+    report_title = "Strategic Decision Intelligence Report" if is_agent_run else "Financial Analysis Report"
+    story.append(Paragraph(f"Quantum Ledger v2 - {report_title}", title_style))
     story.append(Spacer(1, 0.3 * inch))
     
     # Metadata
@@ -169,17 +201,14 @@ def create_pdf_report(run_id: str, output_path: str):
     
     results_data = [
         ["Metric", "Value"],
-        ["Mean Return (%)", f"{sim_data.get('mean_return', 0):.4f}"],
-        ["Std Dev (%)", f"{sim_data.get('std_return', 0):.4f}"],
+        ["Expected Return (%)", f"{sim_data.get('mean_return', 0):.4f}"],
+        ["Volatility (%)", f"{sim_data.get('std_return', 0):.4f}"],
         ["Min Return (%)", f"{sim_data.get('min_return', 0):.4f}"],
         ["Max Return (%)", f"{sim_data.get('max_return', 0):.4f}"],
         ["5th Percentile (%)", f"{sim_data.get('percentile_5', 0):.4f}"],
-        ["25th Percentile (%)", f"{sim_data.get('percentile_25', 0):.4f}"],
-        ["Median (%)", f"{sim_data.get('percentile_50', 0):.4f}"],
-        ["75th Percentile (%)", f"{sim_data.get('percentile_75', 0):.4f}"],
         ["95th Percentile (%)", f"{sim_data.get('percentile_95', 0):.4f}"],
-        ["VaR 95% (%)", f"{sim_data.get('var_95', 0):.4f}"],
-        ["CVaR 95% (%)", f"{sim_data.get('cvar_95', 0):.4f}"],
+        ["Value at Risk 95% (%)", f"{sim_data.get('var_95', 0):.4f}"],
+        ["Conditional VaR 95% (%)", f"{sim_data.get('cvar_95', 0):.4f}"],
     ]
     
     results_table = Table(results_data, colWidths=[3 * inch, 3 * inch])
@@ -196,6 +225,46 @@ def create_pdf_report(run_id: str, output_path: str):
     story.append(results_table)
     story.append(Spacer(1, 0.3 * inch))
     
+    # V2: Add recommendation section if provided
+    if recommendation:
+        story.append(PageBreak())
+        story.append(Paragraph("Strategic Recommendation", heading_style))
+        
+        # Primary recommendation
+        primary = recommendation.get('primary_recommendation', {})
+        if primary:
+            confidence = primary.get('confidence', 0)
+            story.append(Paragraph(
+                f"<b>Primary Recommendation</b> (Confidence: {confidence:.0f}%)",
+                styles['Heading3']
+            ))
+            story.append(Paragraph(primary.get('description', ''), styles['BodyText']))
+            story.append(Paragraph(
+                f"<b>Key Risk:</b> {primary.get('key_risk', 'N/A')}",
+                styles['Normal']
+            ))
+            story.append(Spacer(1, 0.2 * inch))
+        
+        # Alternatives
+        alternatives = recommendation.get('alternatives', [])
+        if alternatives:
+            story.append(Paragraph("<b>Alternative Options</b>", styles['Heading3']))
+            for i, alt in enumerate(alternatives, 1):
+                story.append(Paragraph(
+                    f"{i}. {alt.get('description', '')} (Confidence: {alt.get('confidence', 0):.0f}%)",
+                    styles['Normal']
+                ))
+            story.append(Spacer(1, 0.2 * inch))
+        
+        # Explanation
+        explanation = recommendation.get('explanation', '')
+        if explanation:
+            story.append(Paragraph("<b>Analysis Explanation</b>", styles['Heading3']))
+            for para in explanation.split('\n\n'):
+                if para.strip():
+                    story.append(Paragraph(para.strip(), styles['BodyText']))
+            story.append(Spacer(1, 0.2 * inch))
+    
     # Summary
     if summary:
         story.append(PageBreak())
@@ -203,9 +272,9 @@ def create_pdf_report(run_id: str, output_path: str):
         story.append(Paragraph(summary, styles['BodyText']))
         story.append(Spacer(1, 0.3 * inch))
     
-    # Footer
+    # Footer - Updated for v2
     story.append(Spacer(1, 0.5 * inch))
-    footer_text = "Quantum Ledger v2 – Local Financial Simulation Platform"
+    footer_text = "Quantum Ledger v2 – AI-Driven Decision Intelligence Platform"
     story.append(Paragraph(footer_text, ParagraphStyle(
         'Footer',
         parent=styles['Normal'],
@@ -225,6 +294,8 @@ def main():
         print("Usage: python export_pdf.py <run_id> <output_path>")
         print("\nExample:")
         print("  python export_pdf.py MarketShock_20240101_120000 report.pdf")
+        print("\nFor decision analysis reports:")
+        print("  python export_pdf.py agent_Analysis_20240101_120000 decision_report.pdf")
         sys.exit(1)
     
     run_id = sys.argv[1]
